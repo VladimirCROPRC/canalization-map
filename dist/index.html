@@ -31,7 +31,21 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     const RADIUS_KM=10,map=L.map("map",{zoomControl:false,renderer:L.canvas({tolerance:8}),minZoom:5}).setView([45.8,24.9],7);L.control.zoom({position:"topright"}).addTo(map);L.control.scale({imperial:false,position:"bottomright"}).addTo(map);
-    const imagery=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,attribution:"Imagery © Esri"}).addTo(map),labels=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,attribution:"Labels © Esri"}).addTo(map);L.control.layers({"Satelit":imagery},{"Etichete localități":labels},{position:"topright",collapsed:true}).addTo(map);
+    const imagery=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,attribution:"Imagery © Esri"}).addTo(map);
+    const labels=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,attribution:"Labels © Esri"}).addTo(map);
+    const streets=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+      maxNativeZoom:19,maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+    });
+    L.control.layers({"Satelit":imagery,"OpenStreetMap":streets},{"Etichete localități":labels},{position:"topright",collapsed:true}).addTo(map);
+    let satelliteLabels=true;
+    map.on("baselayerchange",({layer})=>{
+      if(layer===streets){
+        satelliteLabels=map.hasLayer(labels);
+        if(satelliteLabels)map.removeLayer(labels);
+      }else if(layer===imagery&&satelliteLabels){
+        map.addLayer(labels);
+      }
+    });
     const colors=["#52e0ff","#f8c85a","#ff7d8e","#8ee58b","#b795ff","#ff9f5a","#66b3ff","#ef70d1","#d7e66c","#72e0c1","#ffbdde"],raw=new Map(),visible=new Map(),active=new Set();let manifest,searchIndex,searchCenter,radiusCircle,searchMarker,searchRun=0,suppressMove=false,moveTimer;const status=document.getElementById("status"),resultTotal=document.getElementById("result-total"),assetResults=document.getElementById("asset-results"),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
     function isOptixSiteLayer(layer){
       return layer.group==="Optix"&&(layer.name==="xConnectOptixSites"||layer.name==="xConnectSites");
@@ -40,6 +54,15 @@
       for(const layer of manifest.layers){
         if(isOptixSiteLayer(layer))visible.get(layer.id)?.bringToFront();
       }
+    }
+    function lineColor(feature,layer,fallback){
+      if(layer.group!=="Optix")return fallback;
+      if(layer.name==="xConnectOptixUndergroundSubsegments")return "#000000";
+      if(layer.name!=="xConnectOptixCableSegments")return fallback;
+      const name=String(feature.properties?.CableName??"").toUpperCase();
+      if(name.includes("JU"))return "#1767dc";
+      if(name.includes("J"))return "#e1252e";
+      return fallback;
     }
     function siteColor(feature,fallback){
       const name=String(feature.properties?.SiteName??"").trim().toUpperCase();
@@ -87,7 +110,8 @@
             const fillColor=siteColor(feature,color);
             return {color:fillColor==="#000000"?"#ffffff":"#061017",weight:1,fillColor,fillOpacity:.95};
           }
-          return {color,weight:2.6,opacity:.92,fillColor:color,fillOpacity:.2};
+          const strokeColor=lineColor(feature,layer,color);
+          return {color:strokeColor,weight:2.6,opacity:.92,fillColor:strokeColor,fillOpacity:.2};
         },
         pointToLayer:(_,latlng)=>L.circleMarker(latlng,{radius:4}),
         onEachFeature:(f,l)=>l.bindPopup(()=>popup(f,layer.name))
