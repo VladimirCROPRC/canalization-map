@@ -1,4 +1,4 @@
-function setupSiteExport({map,getManifest,loadPart,matchesName}){
+function setupSiteExport({map,getManifest,loadPart,matchesName,setPanelCollapsed}){
   const select=document.getElementById("site-area");
   const download=document.getElementById("site-download");
   const notice=document.getElementById("site-export-status");
@@ -12,7 +12,10 @@ function setupSiteExport({map,getManifest,loadPart,matchesName}){
     select.setAttribute("aria-pressed","false");
     map.getContainer().classList.remove("site-area-selecting");
     if(restoreDoubleClick)map.doubleClickZoom.enable();
-    if(collapsedBySelection)sidebar.classList.remove("collapsed","site-export-picking");
+    if(collapsedBySelection){
+      sidebar.classList.remove("site-export-picking");
+      setPanelCollapsed(false);
+    }
   }
 
   function cancelSelection(){
@@ -37,7 +40,10 @@ function setupSiteExport({map,getManifest,loadPart,matchesName}){
     restoreDoubleClick=map.doubleClickZoom.enabled();
     map.doubleClickZoom.disable();
     collapsedBySelection=window.matchMedia("(max-width:700px)").matches&&!sidebar.classList.contains("collapsed");
-    if(collapsedBySelection)sidebar.classList.add("collapsed","site-export-picking");
+    if(collapsedBySelection){
+      sidebar.classList.add("site-export-picking");
+      setPanelCollapsed(true);
+    }
   });
 
   map.on("mousemove",({latlng})=>{

@@ -21,13 +21,23 @@
     .site-export-status:empty{display:none}
     .site-area-selecting,.site-area-selecting.leaflet-grab{cursor:crosshair}
     .site-area-selecting canvas{pointer-events:none}
-    @media(max-width:700px){.sidebar.collapsed:not(.site-export-picking) .site-export{display:none}.sidebar.site-export-picking{max-height:150px}}
+    .my-location{flex:none;padding:7px 9px;border:1px solid var(--border);border-radius:8px;color:#eef8fc;background:#173642;cursor:pointer;font-size:.8125rem}
+    .my-location:disabled{opacity:.55;cursor:default}
+    @media(max-width:700px){
+      .sidebar:not(.collapsed){inset:0;width:100%;height:100%;height:100dvh;max-height:none;border:0;border-radius:0;overflow:auto;background:#07131a}
+      .sidebar:not(.collapsed) header{padding-top:max(18px,env(safe-area-inset-top))}
+      .sidebar:not(.collapsed) .layers{overflow:visible;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+      .sidebar.collapsed header{padding:10px 12px}
+      .sidebar.collapsed:not(.site-export-picking) .site-export{display:none}
+      .sidebar.site-export-picking{max-height:150px}
+      .sidebar.collapsed h1{font-size:.95rem}
+    }
   </style>
 </head>
 <body>
   <div id="map" role="application" aria-label="Hartă satelitară cu rezultate într-o rază de 10 kilometri"></div>
   <aside class="sidebar" id="sidebar" aria-label="Căutare și layere">
-    <header><div class="title-row"><h1>Căutare în raza de 10 km</h1><button class="collapse" id="collapse" aria-label="Restrânge panoul">⌄</button></div><div class="summary"><span id="layer-total">Se încarcă…</span><span id="result-total">Toate selectate</span></div>
+    <header><div class="title-row"><h1>Căutare în raza de 10 km</h1><button class="my-location" id="my-location" type="button" disabled>Locația mea</button><button class="collapse" id="collapse" type="button" aria-expanded="true" aria-controls="sidebar" aria-label="Restrânge panoul">⌄</button></div><div class="summary"><span id="layer-total">Se încarcă…</span><span id="result-total">Toate selectate</span></div>
       <form class="place-form" id="place-form"><input class="place-input" id="place" required placeholder="Adresă sau 44.4268, 26.1025" aria-label="Adresă sau coordonate"><button type="submit">Caută</button></form>
       <form class="asset-form" id="asset-form"><input class="asset-input" id="asset" required placeholder="Joncțiune sau cod site" aria-label="Numele joncțiunii sau codul site-ului"><button type="submit">Găsește</button></form>
       <div class="asset-results" id="asset-results" role="listbox" aria-label="Rezultate joncțiuni și site-uri"></div>
@@ -65,6 +75,44 @@
       }
     });
     const colors=["#52e0ff","#f8c85a","#ff7d8e","#8ee58b","#b795ff","#ff9f5a","#66b3ff","#ef70d1","#d7e66c","#72e0c1","#ffbdde"],raw=new Map(),visible=new Map(),active=new Set();let manifest,searchIndex,searchCenter,radiusCircle,searchMarker,searchRun=0,suppressMove=false,moveTimer;const status=document.getElementById("status"),resultTotal=document.getElementById("result-total"),assetResults=document.getElementById("asset-results"),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+    const sidebar=document.getElementById("sidebar"),panelToggle=document.getElementById("collapse");
+    const mobilePanel=window.matchMedia("(max-width:700px)");
+    const locationButton=document.getElementById("my-location");
+    function setPanelCollapsed(collapsed){
+      sidebar.classList.toggle("collapsed",collapsed);
+      panelToggle.setAttribute("aria-expanded",String(!collapsed));
+      panelToggle.setAttribute("aria-label",collapsed?"Extinde panoul":"Restrânge panoul");
+      panelToggle.textContent=collapsed?"⌃":"⌄";
+    }
+    function revealMobileMap(){
+      if(mobilePanel.matches)setPanelCollapsed(true);
+    }
+    setPanelCollapsed(mobilePanel.matches);
+    mobilePanel.addEventListener("change",()=>setPanelCollapsed(mobilePanel.matches));
+    panelToggle.addEventListener("click",()=>setPanelCollapsed(!sidebar.classList.contains("collapsed")));
+    locationButton.addEventListener("click",async()=>{
+      if(!navigator.geolocation){
+        status.textContent="Browserul nu oferă acces la locație.";
+        status.hidden=false;
+        return;
+      }
+      locationButton.disabled=true;
+      status.textContent="Se determină locația…";
+      status.hidden=false;
+      try{
+        const {coords}=await new Promise((resolve,reject)=>{
+          navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+        });
+        revealMobileMap();
+        await searchArea({lat:coords.latitude,lng:coords.longitude},"Locația mea");
+      }catch(error){
+        const errors={1:"Permisiunea pentru locație a fost refuzată.",2:"Locația nu a putut fi determinată.",3:"Localizarea a durat prea mult. Încearcă din nou."};
+        status.textContent=errors[error.code]||"Localizarea nu a reușit.";
+        status.hidden=false;
+      }finally{
+        locationButton.disabled=false;
+      }
+    });
     function isOptixSiteLayer(layer){
       return layer.group==="Optix"&&(layer.name==="xConnectOptixSites"||layer.name==="xConnectSites");
     }
@@ -147,15 +195,15 @@
     async function getSearchIndex(){if(searchIndex)return searchIndex;status.textContent="Se încarcă indexul de joncțiuni și site-uri…";status.hidden=false;const response=await fetch("search-index.json");if(!response.ok)throw new Error("Indexul de căutare nu este disponibil");searchIndex=await response.json();return searchIndex}
     function recordTitle(record){return record.j||record.c||record.n||"Element"}
     function renderAssetResults(records){assetResults.innerHTML="";if(!records.length){assetResults.innerHTML='<button class="asset-result" type="button" disabled><strong>Nicio potrivire exactă</strong><span>Introdu numele sau codul complet.</span></button>';assetResults.classList.add("open");return}records.forEach(record=>{const layer=manifest.layers.find(item=>item.id===record.l),button=document.createElement("button");button.type="button";button.className="asset-result";button.setAttribute("role","option");button.innerHTML='<strong>'+esc(recordTitle(record))+'</strong><span>'+esc([record.n,record.c,record.j,layer?.name].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(" · "))+'</span>';button.addEventListener("click",()=>selectAsset(record));assetResults.append(button)});assetResults.classList.add("open")}
-    async function selectAsset(record){assetResults.classList.remove("open");const layer=manifest.layers.find(item=>item.id===record.l),center={lat:record.p[1],lng:record.p[0]},label=[record.j,record.c,record.n].filter(Boolean).join(" · ");if(layer&&!active.has(layer.id)){active.add(layer.id);render(document.getElementById("layer-search").value)}await searchArea(center,label);const group=visible.get(record.l);if(group)group.eachLayer(item=>{if(String(item.feature?.id)===String(record.f))item.openPopup()})}
+    async function selectAsset(record){assetResults.classList.remove("open");const layer=manifest.layers.find(item=>item.id===record.l),center={lat:record.p[1],lng:record.p[0]},label=[record.j,record.c,record.n].filter(Boolean).join(" · ");if(layer&&!active.has(layer.id)){active.add(layer.id);render(document.getElementById("layer-search").value)}revealMobileMap();await searchArea(center,label);const group=visible.get(record.l);if(group)group.eachLayer(item=>{if(String(item.feature?.id)===String(record.f))item.openPopup()})}
     async function searchAsset(value){const index=await getSearchIndex(),query=normalize(value);if(!query)throw new Error("Introdu numele sau codul complet");const matches=index.filter(record=>[record.j,record.c,record.n].some(field=>normalize(field)===query)).slice(0,50);if(matches.length===1)await selectAsset(matches[0]);else renderAssetResults(matches);status.hidden=true}
     function render(filter=""){const root=document.getElementById("layers"),groups=new Map(),q=filter.trim().toLowerCase();manifest.layers.forEach(layer=>{if(q&&!layer.name.toLowerCase().includes(q)&&!layer.group.toLowerCase().includes(q))return;if(!groups.has(layer.group))groups.set(layer.group,[]);groups.get(layer.group).push(layer)});root.innerHTML="";[...groups.entries()].sort(([a],[b])=>Number(b==="Optix")-Number(a==="Optix")||a.localeCompare(b)).forEach(([group,layers])=>{const details=document.createElement("details");details.open=!!q||group==="Optix"||group==="BSCI";details.innerHTML='<summary>'+esc(group)+'<span class="group-count">'+layers.length+' layere</span></summary>';layers.forEach(layer=>{const label=document.createElement("label");label.className="layer";label.style.setProperty("--color",colors[layer.colorIndex%colors.length]);label.innerHTML='<input type="checkbox" '+(active.has(layer.id)?"checked":"")+'><span class="dot"></span><span class="name">'+esc(layer.name)+'<span class="meta">'+layer.features.toLocaleString("ro")+' obiecte</span></span>';const input=label.querySelector("input");input.addEventListener("change",async()=>{input.checked?active.add(layer.id):active.delete(layer.id);const old=visible.get(layer.id);if(old){map.removeLayer(old);visible.delete(layer.id)}if(input.checked&&searchCenter){await showLayer(layer,searchCenter,searchRun);raiseOptixSites();updateResultCount()}});details.append(label)});root.append(details)})}
     function updateResultCount(){let n=0;visible.forEach(layer=>layer.eachLayer(()=>n++));resultTotal.textContent=n.toLocaleString("ro")+" rezultate"}
-    fetch("layers.json").then(r=>r.json()).then(data=>{manifest=data;const groups=[...new Set(data.layers.map(l=>l.group))].sort();data.layers.forEach(l=>{l.colorIndex=groups.indexOf(l.group);active.add(l.id)});document.getElementById("layer-total").textContent=data.totals.layers+" layere selectate";render();status.textContent="Introdu o adresă sau coordonate pentru a vedea elementele din raza de 10 km."}).catch(()=>{status.textContent="Lista de layere nu a putut fi încărcată."});
-    document.getElementById("place-form").addEventListener("submit",async e=>{e.preventDefault();status.textContent="Se caută locația…";status.hidden=false;try{const found=await locate(document.getElementById("place").value);await searchArea(found.center,found.label)}catch(error){status.textContent=error.message}});
+    fetch("layers.json").then(r=>r.json()).then(data=>{manifest=data;const groups=[...new Set(data.layers.map(l=>l.group))].sort();data.layers.forEach(l=>{l.colorIndex=groups.indexOf(l.group);active.add(l.id)});document.getElementById("layer-total").textContent=data.totals.layers+" layere selectate";render();locationButton.disabled=false;status.textContent="Introdu o adresă sau coordonate pentru a vedea elementele din raza de 10 km."}).catch(()=>{status.textContent="Lista de layere nu a putut fi încărcată."});
+    document.getElementById("place-form").addEventListener("submit",async e=>{e.preventDefault();status.textContent="Se caută locația…";status.hidden=false;try{const found=await locate(document.getElementById("place").value);revealMobileMap();await searchArea(found.center,found.label)}catch(error){status.textContent=error.message}});
     document.getElementById("asset-form").addEventListener("submit",async e=>{e.preventDefault();status.textContent="Se caută joncțiunea sau site-ul…";status.hidden=false;try{await searchAsset(document.getElementById("asset").value)}catch(error){status.textContent=error.message}});
-    document.getElementById("layer-search").addEventListener("input",e=>render(e.target.value));document.getElementById("all").addEventListener("click",()=>{manifest.layers.forEach(l=>active.add(l.id));render(document.getElementById("layer-search").value);if(searchCenter)searchArea(searchCenter,"Căutare curentă",{pin:false,fit:false})});document.getElementById("none").addEventListener("click",()=>{active.clear();visible.forEach(l=>map.removeLayer(l));visible.clear();render(document.getElementById("layer-search").value);updateResultCount()});document.getElementById("collapse").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("collapsed"));
+    document.getElementById("layer-search").addEventListener("input",e=>render(e.target.value));document.getElementById("all").addEventListener("click",()=>{manifest.layers.forEach(l=>active.add(l.id));render(document.getElementById("layer-search").value);if(searchCenter)searchArea(searchCenter,"Căutare curentă",{pin:false,fit:false})});document.getElementById("none").addEventListener("click",()=>{active.clear();visible.forEach(l=>map.removeLayer(l));visible.clear();render(document.getElementById("layer-search").value);updateResultCount()});
     map.on("move",()=>{if(suppressMove||!searchCenter)return;clearTimeout(moveTimer);moveTimer=setTimeout(refreshFromMap,550)});map.on("moveend",()=>{clearTimeout(moveTimer);if(suppressMove){suppressMove=false;return}if(searchCenter)moveTimer=setTimeout(refreshFromMap,100)});
-    setupSiteExport({map,getManifest:()=>manifest,loadPart:getData,matchesName:matchesSuffixedSiteName});
+    setupSiteExport({map,getManifest:()=>manifest,loadPart:getData,matchesName:matchesSuffixedSiteName,setPanelCollapsed});
   </script>
 </body></html>
