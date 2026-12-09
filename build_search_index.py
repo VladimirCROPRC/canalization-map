@@ -1,7 +1,13 @@
+import argparse
 import json
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent / "dist"
+parser = argparse.ArgumentParser()
+parser.add_argument("--skip-invalid-legacy-layers", action="store_true",
+                    help="Report unreadable legacy layers and index the remaining data")
+args = parser.parse_args()
 manifest = json.loads((root / "layers.json").read_text(encoding="utf-8"))
 junction_keys = {"junctionname", "junction_name"}
 code_keys = {"sitecode", "siteid", "colocationsitecode"}
@@ -19,9 +25,23 @@ def first_point(value):
     return None
 
 records = []
+
+
+def layer_features(layer):
+    files = layer.get("parts", [layer])
+    for part in files:
+        try:
+            data = json.loads((root / part["file"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            if not args.skip_invalid_legacy_layers or "parts" in layer:
+                raise
+            print(f"Skipped {part['file']}: {error}", file=sys.stderr)
+            continue
+        yield from data["features"]
+
+
 for layer in manifest["layers"]:
-    data = json.loads((root / layer["file"]).read_text(encoding="utf-8"))
-    for feature in data["features"]:
+    for feature in layer_features(layer):
         props = feature.get("properties", {})
         junction = []
         code = []

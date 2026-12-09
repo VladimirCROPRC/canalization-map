@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"705810","properties":{"SegmentID":0,"CableID":470731488,"CableName":"9235C9127_1","FirstSiteID":406261475,"SecondSiteID":400028472,"FirstPoleID":0,"SecondPoleID":0,"Installer":"Electrogrup","ANCOMReporting":0},"geometry":{"coordinates":[[20.966667,47.0],[21.967152,47.057981]],"type":"LineString"}}]}

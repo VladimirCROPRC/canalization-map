@@ -15,6 +15,8 @@ def points(value):
         yield from points(item)
 
 for layer in manifest["layers"]:
+    if "parts" in layer:
+        continue
     data = json.loads((root / layer["file"]).read_text(encoding="utf-8"))
     coords = []
     for feature in data["features"]:

@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"3426","properties":{"CableID":469852363,"CableName":"J400C9574_1","LeftSiteID":419812957,"RightSiteID":469851717,"OptixOwner":"Vodafone","Installer":"INCODRUM","ANCOMReporting":0},"geometry":{"coordinates":[[20.825806,46.1165],[19.050278,47.471944]],"type":"LineString"}}]}

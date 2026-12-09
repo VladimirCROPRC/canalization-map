@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"65287","properties":{"SiteID":561114926,"SiteName":"N5441","ISPFlag":0,"HubFlagText":"Not a hub site","HubFlag":0,"Elevation":0.0,"SiteType":"SharedRAN(Rural)","SiteOwner":"Orange","SiteCategory":"Rural","ColocationSiteCode":"BA0470"},"geometry":{"coordinates":[27.065361,48.051056],"type":"Point"}}]}
