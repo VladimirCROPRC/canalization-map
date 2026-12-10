@@ -121,8 +121,8 @@
     function splitOptixPoles(layer){
       if(layer.group!=="Optix"||layer.name!=="xConnectOptixPoles")return [layer];
       return [
-        {...layer,id:layer.id+"-4",name:layer.name+" · Cod 4",features:90054,poleBucket:"4"},
-        {...layer,id:layer.id+"-5-or-blank",name:layer.name+" · Cod 5 sau fără tip",features:640944,poleBucket:"5-or-blank"}
+        {...layer,id:layer.id+"-4",name:"Camerete",features:90054,poleBucket:"4"},
+        {...layer,id:layer.id+"-5-or-blank",name:"Stâlpi",features:640944,poleBucket:"5-or-blank"}
       ];
     }
     function matchesPoleBucket(feature,bucket){
